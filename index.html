@@ -33,12 +33,13 @@
   }
   .section-title::after { content: ''; flex: 1; height: 1px; background: #ecf0f1; }
   
-  select, button {
+  select, button, input {
     width: 100%; padding: 10px 12px; border: 1px solid #d5dbdb; border-radius: 8px;
     font-size: 0.9rem; background: white; cursor: pointer; transition: all 0.2s;
+    font-family: inherit;
   }
-  select:hover, button:hover { border-color: #2e86c1; }
-  select:focus { outline: none; border-color: #2e86c1; box-shadow: 0 0 0 3px rgba(46,134,193,0.1); }
+  select:hover, button:hover, input:hover { border-color: #2e86c1; }
+  select:focus, input:focus { outline: none; border-color: #2e86c1; box-shadow: 0 0 0 3px rgba(46,134,193,0.1); }
   select:disabled { background: #f8f9f9; color: #aaa; cursor: not-allowed; }
   
   .btn {
@@ -49,6 +50,12 @@
   .btn:disabled { background: #bdc3c7; transform: none; box-shadow: none; cursor: not-allowed; }
   .btn-secondary { background: linear-gradient(135deg, #5d6d7e 0%, #7f8c8d 100%); margin-top: 8px; }
   .btn-secondary:hover { box-shadow: 0 4px 12px rgba(93,109,126,0.3); }
+  .btn-warning { background: linear-gradient(135deg, #e67e22 0%, #f39c12 100%); }
+  .btn-warning:hover { box-shadow: 0 4px 12px rgba(230,126,34,0.3); }
+  .btn-danger { background: linear-gradient(135deg, #c0392b 0%, #e74c3c 100%); }
+  
+  .btn-row { display: flex; gap: 8px; }
+  .btn-row button { flex: 1; }
   
   .stats {
     background: #f8f9f9; border-radius: 10px; padding: 14px; margin-top: 16px;
@@ -106,13 +113,31 @@
     background: #fef9e7; border-left: 4px solid #f39c12; padding: 10px 12px;
     border-radius: 0 8px 8px 0; margin-top: 10px; font-size: 0.8rem; color: #7e5109;
   }
+  
+  .clean-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; background: #f8f9f9; border-radius: 6px; margin-bottom: 4px;
+    font-size: 0.8rem; cursor: pointer; transition: background 0.15s;
+  }
+  .clean-item:hover { background: #eaf2f8; }
+  .clean-item .date { font-weight: 600; }
+  .clean-item .date.never { color: #c0392b; }
+  .clean-item .date.recent { color: #27ae60; }
+  .clean-item .date.old { color: #e67e22; }
+  
+  .selection-bar {
+    background: #eaf2f8; border: 1px solid #2e86c1; border-radius: 8px;
+    padding: 10px 12px; margin-bottom: 10px; font-size: 0.85rem; color: #1a5276;
+    display: none;
+  }
+  .selection-bar.active { display: block; }
 </style>
 </head>
 <body>
 
 <div class="header">
   <h1>🗑️ Rutas de Limpieza — Papeleras en Zonas Verdes</h1>
-  <p>Distrito Fuencarral-El Pardo, Madrid · Datos: Ayuntamiento de Madrid (CC BY 4.0) · Rutas por carretera: OSRM</p>
+  <p>Distrito Fuencarral-El Pardo, Madrid · Datos: Ayto. Madrid (CC BY 4.0) · Rutas: OSRM</p>
 </div>
 
 <div class="container">
@@ -146,8 +171,10 @@
       </div>
       <div style="height:10px"></div>
       <button class="btn" id="btnOptimize" onclick="optimizeRoute()" disabled>▶ Optimizar Ruta por Carretera</button>
-      <button class="btn btn-secondary" id="btnClear" onclick="clearRoute()" disabled>✕ Limpiar Ruta</button>
-      <button class="btn btn-secondary" id="btnExport" onclick="exportRoute()" disabled>⬇ Exportar GPX</button>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn btn-secondary" id="btnClear" onclick="clearRoute()" disabled>✕ Limpiar</button>
+        <button class="btn btn-secondary" id="btnExport" onclick="exportRoute()" disabled>⬇ GPX</button>
+      </div>
       <div id="modeBadge"></div>
     </div>
 
@@ -161,14 +188,38 @@
       <div class="section-title">📋 Orden de Paradas</div>
       <div class="route-list" id="routeList"></div>
     </div>
+
+    <div class="section">
+      <div class="section-title">📅 Registro de Limpieza</div>
+      <div class="selection-bar" id="selectionBar">
+        <b id="selCount">0</b> papeleras seleccionadas
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-secondary" onclick="selectRouteBins()" id="btnSelRoute" disabled>✅ Seleccionar ruta</button>
+        <button class="btn btn-secondary" onclick="clearSelection()">✕ Limpiar sel.</button>
+      </div>
+      <div style="height:10px"></div>
+      <input type="date" id="cleanDate">
+      <div style="height:8px"></div>
+      <button class="btn btn-warning" onclick="registerCleaning()">🧹 Registrar limpieza</button>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn btn-secondary" onclick="exportCleaning()">⬇ Exportar registros</button>
+        <button class="btn btn-secondary" onclick="importCleaning()">⬆ Importar</button>
+      </div>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="handleImportFile(event)">
+      <div style="height:12px"></div>
+      <div class="section-title" style="font-size:0.7rem">Pendientes / Últimas limpieza</div>
+      <div id="cleaningList" style="max-height:180px; overflow-y:auto;"></div>
+    </div>
   </div>
 
   <div class="map-area">
     <div id="map"></div>
     <div class="legend">
-      <div class="legend-item"><div class="legend-dot" style="background:#2e86c1"></div> Papeleras</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#2e86c1"></div> Papelera</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#e67e22"></div> Seleccionada</div>
       <div class="legend-item"><div class="legend-dot" style="background:#27ae60"></div> Zona verde</div>
-      <div class="legend-item"><div class="legend-dot" style="background:#e74c3c"></div> Ruta por carretera</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#e74c3c"></div> Ruta</div>
     </div>
     <div class="loading" id="loading" style="display:none">
       <div class="spinner"></div>
@@ -290,7 +341,8 @@ const ZONES = [
 
 // ====== CONFIG ======
 const OSRM_BASE = 'https://router.project-osrm.org';
-const OSRM_MAX_COORDS = 90; // demo server limit safety margin
+const OSRM_MAX_COORDS = 90;
+const STORAGE_KEY = 'papeleras_limpiezas_v1';
 
 // ====== APP STATE ======
 let map;
@@ -302,7 +354,10 @@ let filteredBins = [];
 let currentRoute = [];
 let currentGeometry = null;
 let currentAlgorithm = 'nn';
-let currentMode = null; // 'osrm' or 'haversine'
+let binMarkers = {};
+let binIndex = {};
+let selectedBins = new Set();
+let cleaningRecords = {};
 
 const MADRID_CENTER = [40.4780, -3.7080];
 
@@ -335,8 +390,31 @@ function init() {
   routeLayer = L.layerGroup().addTo(map);
   zoneLayer = L.layerGroup().addTo(map);
 
+  loadCleaningRecords();
   loadData();
   setupFilters();
+  
+  // Default date = today
+  document.getElementById('cleanDate').valueAsDate = new Date();
+}
+
+function loadCleaningRecords() {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) cleaningRecords = JSON.parse(stored);
+  } catch (e) {
+    cleaningRecords = {};
+  }
+}
+
+function saveCleaningRecords() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaningRecords));
+}
+
+function getLastCleaning(binId) {
+  const records = cleaningRecords[binId];
+  if (!records || records.length === 0) return null;
+  return records[records.length - 1];
 }
 
 function loadData() {
@@ -353,6 +431,8 @@ function loadData() {
     lon: f.geometry.coordinates[0]
   }));
   
+  allBins.forEach(b => { binIndex[b.id] = b; });
+  
   drawZones();
   
   const distritos = [...new Set(allBins.map(b => b.distrito))].sort();
@@ -365,6 +445,7 @@ function loadData() {
   
   document.getElementById('loading').style.display = 'none';
   applyFilters();
+  updateCleaningList();
 }
 
 function drawZones() {
@@ -463,24 +544,55 @@ function applyFilters() {
   updateBreadcrumb();
   updateZoneList();
   clearRoute();
+  updateCleaningList();
   
   document.getElementById('btnOptimize').disabled = filteredBins.length < 2;
+  document.getElementById('btnSelRoute').disabled = currentRoute.length === 0;
+}
+
+function markerStyle(bin) {
+  if (selectedBins.has(bin.id)) {
+    return { radius: 8, color: '#bf6000', weight: 2, fillColor: '#e67e22', fillOpacity: 0.9 };
+  }
+  const last = getLastCleaning(bin.id);
+  if (last) {
+    const days = (Date.now() - last.timestamp) / (1000 * 60 * 60 * 24);
+    if (days <= 7) return { radius: 5, color: '#1e8449', weight: 1, fillColor: '#27ae60', fillOpacity: 0.85 };
+    if (days <= 30) return { radius: 5, color: '#9a7d0a', weight: 1, fillColor: '#f1c40f', fillOpacity: 0.85 };
+  }
+  return { radius: 5, color: '#1a5276', weight: 1, fillColor: '#2e86c1', fillOpacity: 0.8 };
+}
+
+function markerPopupContent(bin) {
+  const last = getLastCleaning(bin.id);
+  const lastHtml = last
+    ? `<br><span style="color:#27ae60; font-weight:600;">✅ Última limpieza: ${last.fecha}</span>`
+    : `<br><span style="color:#c0392b;">❌ Nunca registrada</span>`;
+  const hist = cleaningRecords[bin.id] || [];
+  const histHtml = hist.length > 1
+    ? `<br><small>Historial: ${hist.map(h => h.fecha).join(', ')}</small>`
+    : '';
+  return `
+    <b>Papelera #${bin.id}</b><br>
+    ${bin.direccion}<br>
+    <small>${bin.barrio} · ${bin.distrito}</small>
+    ${lastHtml}${histHtml}
+    <br><small style="color:#7f8c8d;">Clic para ${selectedBins.has(bin.id) ? 'deseleccionar' : 'seleccionar'}</small>
+  `;
 }
 
 function renderMarkers() {
   markersLayer.clearLayers();
+  binMarkers = {};
   
   const bounds = [];
   filteredBins.forEach(bin => {
-    const marker = L.circleMarker([bin.lat, bin.lon], {
-      radius: 5, color: '#1a5276', weight: 1, fillColor: '#2e86c1', fillOpacity: 0.8
-    });
-    marker.bindPopup(`
-      <b>Papelera #${bin.id}</b><br>
-      ${bin.direccion}<br>
-      <small>${bin.barrio} · ${bin.distrito}</small>
-    `);
+    const style = markerStyle(bin);
+    const marker = L.circleMarker([bin.lat, bin.lon], style);
+    marker.bindPopup(markerPopupContent(bin));
+    marker.on('click', () => toggleBinSelection(bin.id));
     markersLayer.addLayer(marker);
+    binMarkers[bin.id] = marker;
     bounds.push([bin.lat, bin.lon]);
   });
   
@@ -489,37 +601,149 @@ function renderMarkers() {
   }
 }
 
-function updateBreadcrumb() {
-  const d = document.getElementById('selDistrito').value;
-  const b = document.getElementById('selBarrio').value;
-  const z = document.getElementById('selZona').value;
-  const bc = document.getElementById('breadcrumb');
-  
-  let parts = [];
-  if (d) parts.push(`<b>${d}</b>`);
-  if (b) parts.push(`<b>${b}</b>`);
-  if (z) parts.push(`<b>${z}</b>`);
-  
-  bc.innerHTML = parts.length > 0 
-    ? `📍 ${parts.join(' → ')} · ${filteredBins.length} papeleras`
-    : 'Selecciona un distrito para empezar';
+function refreshMarker(binId) {
+  const bin = binIndex[binId];
+  const marker = binMarkers[binId];
+  if (!bin || !marker) return;
+  marker.setStyle(markerStyle(bin));
+  marker.setPopupContent(markerPopupContent(bin));
 }
 
-function updateZoneList() {
-  const container = document.getElementById('zoneList');
-  container.innerHTML = '';
+function toggleBinSelection(binId) {
+  if (selectedBins.has(binId)) {
+    selectedBins.delete(binId);
+  } else {
+    selectedBins.add(binId);
+  }
+  refreshMarker(binId);
+  updateSelectionBar();
+}
+
+function updateSelectionBar() {
+  const bar = document.getElementById('selectionBar');
+  document.getElementById('selCount').textContent = selectedBins.size;
+  bar.classList.toggle('active', selectedBins.size > 0);
+}
+
+function clearSelection() {
+  selectedBins.forEach(id => refreshMarker(id));
+  selectedBins.clear();
+  updateSelectionBar();
+}
+
+function selectRouteBins() {
+  if (currentRoute.length === 0) return;
+  currentRoute.forEach(bin => selectedBins.add(bin.id));
+  currentRoute.forEach(bin => refreshMarker(bin.id));
+  updateSelectionBar();
+}
+
+function registerCleaning() {
+  const fecha = document.getElementById('cleanDate').value;
+  if (!fecha) { alert('Selecciona una fecha de limpieza.'); return; }
+  if (selectedBins.size === 0) { alert('Selecciona al menos una papelera en el mapa.'); return; }
   
-  ZONES.forEach(zone => {
-    const count = filteredBins.filter(bin => pointInPolygon(bin.lat, bin.lon, zone.coordinates)).length;
+  const timestamp = new Date(fecha + 'T12:00:00').getTime();
+  selectedBins.forEach(binId => {
+    if (!cleaningRecords[binId]) cleaningRecords[binId] = [];
+    cleaningRecords[binId].push({ fecha, timestamp });
+    cleaningRecords[binId].sort((a, b) => a.timestamp - b.timestamp);
+    refreshMarker(binId);
+  });
+  saveCleaningRecords();
+  updateCleaningList();
+  
+  const count = selectedBins.size;
+  selectedBins.forEach(id => refreshMarker(id));
+  selectedBins.clear();
+  updateSelectionBar();
+  alert(`✅ Limpieza registrada en ${count} papelera(s) con fecha ${fecha}`);
+}
+
+function updateCleaningList() {
+  const container = document.getElementById('cleaningList');
+  const binsInFilter = filteredBins.length > 0 ? filteredBins : allBins;
+  
+  const items = binsInFilter.map(bin => {
+    const last = getLastCleaning(bin.id);
+    return { bin, last };
+  }).sort((a, b) => {
+    const ta = a.last ? a.last.timestamp : 0;
+    const tb = b.last ? b.last.timestamp : 0;
+    return ta - tb;
+  }).slice(0, 50);
+  
+  container.innerHTML = '';
+  items.forEach(({ bin, last }) => {
     const div = document.createElement('div');
-    div.style.cssText = 'padding:8px 10px; background:#f8f9f9; border-radius:6px; margin-bottom:6px; cursor:pointer; font-size:0.85rem; display:flex; justify-content:space-between; align-items:center;';
-    div.innerHTML = `<span>🌳 ${zone.nombre}</span><span style="font-weight:600; color:#27ae60;">${count}</span>`;
+    div.className = 'clean-item';
+    let dateHtml, dateClass;
+    if (!last) {
+      dateHtml = 'Nunca'; dateClass = 'never';
+    } else {
+      dateHtml = last.fecha;
+      const days = (Date.now() - last.timestamp) / (1000 * 60 * 60 * 24);
+      dateClass = days <= 7 ? 'recent' : 'old';
+    }
+    div.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">#${bin.id} · ${bin.direccion}</span><span class="date ${dateClass}">${dateHtml}</span>`;
     div.onclick = () => {
-      document.getElementById('selZona').value = zone.nombre;
-      applyFilters();
+      map.setView([bin.lat, bin.lon], 17);
+      if (binMarkers[bin.id]) binMarkers[bin.id].openPopup();
     };
     container.appendChild(div);
   });
+}
+
+// ====== CLEANING EXPORT/IMPORT ======
+function exportCleaning() {
+  const data = {
+    exportado: new Date().toISOString(),
+    registros: cleaningRecords
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `limpiezas_papeleras_${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importCleaning() {
+  document.getElementById('importFile').click();
+}
+
+function handleImportFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const data = JSON.parse(e.target.result);
+      const records = data.registros || data;
+      let count = 0;
+      Object.keys(records).forEach(binId => {
+        if (!cleaningRecords[binId]) cleaningRecords[binId] = [];
+        const existing = new Set(cleaningRecords[binId].map(r => r.fecha + r.timestamp));
+        records[binId].forEach(r => {
+          const key = r.fecha + r.timestamp;
+          if (!existing.has(key)) {
+            cleaningRecords[binId].push(r);
+            count++;
+          }
+        });
+        cleaningRecords[binId].sort((a, b) => a.timestamp - b.timestamp);
+      });
+      saveCleaningRecords();
+      Object.keys(binMarkers).forEach(refreshMarker);
+      updateCleaningList();
+      alert(`✅ Importados ${count} registros de limpieza`);
+    } catch (err) {
+      alert('Error al leer el archivo: ' + err.message);
+    }
+    event.target.value = '';
+  };
+  reader.readAsText(file);
 }
 
 // ====== DISTANCE HELPERS ======
@@ -592,7 +816,6 @@ async function getDistanceMatrixOSRM(bins, onProgress) {
     if (onProgress) onProgress(done, tasks.length);
   }
   
-  // Fill any remaining Infinity with haversine fallback
   for (let a = 0; a < n; a++) {
     for (let b = 0; b < n; b++) {
       if (matrix[a][b] === Infinity && a !== b) {
@@ -628,7 +851,7 @@ async function getRouteGeometryOSRM(bins) {
   return { geometries, totalDistance, totalDuration };
 }
 
-// ====== ROUTE OPTIMIZATION (matrix-based) ======
+// ====== ROUTE OPTIMIZATION ======
 function nearestNeighborMatrix(matrix, startIdx = 0) {
   const n = matrix.length;
   const remaining = new Set(Array.from({ length: n }, (_, i) => i));
@@ -717,7 +940,6 @@ function twoOptHaversine(route) {
   return best;
 }
 
-// ====== MAIN OPTIMIZE ======
 function setAlgorithm(algo) {
   currentAlgorithm = algo;
   document.getElementById('btnNN').classList.toggle('active', algo === 'nn');
@@ -733,7 +955,6 @@ async function optimizeRoute() {
   loading.style.display = 'block';
   
   try {
-    // Try OSRM first
     loadingText.textContent = 'Calculando matriz de distancias por carretera...';
     loadingSub.textContent = `${filteredBins.length} papeleras · consultando OSRM`;
     
@@ -743,7 +964,6 @@ async function optimizeRoute() {
     
     loadingText.textContent = 'Optimizando orden de paradas...';
     
-    // Find best starting point (bin with smallest sum of distances = most central)
     let startIdx = 0;
     let minSum = Infinity;
     for (let i = 0; i < matrix.length; i++) {
@@ -757,31 +977,29 @@ async function optimizeRoute() {
     }
     
     currentRoute = routeIdx.map(i => filteredBins[i]);
-    currentMode = 'osrm';
     
-    // Get real route geometry
     loadingText.textContent = 'Generando geometría de la ruta...';
     const { geometries, totalDistance, totalDuration } = await getRouteGeometryOSRM(currentRoute);
     currentGeometry = geometries;
     
     drawRouteOSRM(geometries);
     updateRoutePanelOSRM(totalDistance, totalDuration);
+    document.getElementById('btnSelRoute').disabled = false;
     
   } catch (e) {
     console.warn('OSRM failed, falling back to haversine:', e.message);
     
-    // Fallback to haversine
     let route = nearestNeighborHaversine(filteredBins);
     if (currentAlgorithm === '2opt') {
       route = twoOptHaversine(route);
     }
     currentRoute = route;
-    currentMode = 'haversine';
     currentGeometry = null;
     
     const dist = routeDistanceHaversine(route);
     drawRouteHaversine(route);
     updateRoutePanelHaversine(dist);
+    document.getElementById('btnSelRoute').disabled = false;
   } finally {
     loading.style.display = 'none';
     document.getElementById('btnClear').disabled = false;
@@ -835,9 +1053,7 @@ function updateRoutePanelOSRM(distance, duration) {
   const minutes = Math.round(duration / 60 + currentRoute.length * 2);
   document.getElementById('statTime').textContent = `${minutes} min`;
   
-  const badge = document.getElementById('modeBadge');
-  badge.innerHTML = `<span class="mode-badge mode-osrm">🚗 Ruta por carretera (OSRM)</span>`;
-  
+  document.getElementById('modeBadge').innerHTML = `<span class="mode-badge mode-osrm">🚗 Ruta por carretera (OSRM)</span>`;
   renderRouteList();
 }
 
@@ -849,9 +1065,7 @@ function updateRoutePanelHaversine(distance) {
   document.getElementById('statDist').textContent = distance > 1000 ? `${(distance/1000).toFixed(2)} km` : `${Math.round(distance)} m`;
   document.getElementById('statTime').textContent = `${Math.round(distance / 80 * 60 + currentRoute.length * 2)} min (est.)`;
   
-  const badge = document.getElementById('modeBadge');
-  badge.innerHTML = `<span class="mode-badge mode-haversine">📏 Línea recta (OSRM no disponible)</span>`;
-  
+  document.getElementById('modeBadge').innerHTML = `<span class="mode-badge mode-haversine">📏 Línea recta (OSRM no disponible)</span>`;
   renderRouteList();
 }
 
@@ -869,13 +1083,13 @@ function renderRouteList() {
 function clearRoute() {
   currentRoute = [];
   currentGeometry = null;
-  currentMode = null;
   routeLayer.clearLayers();
   document.getElementById('stats').style.display = 'none';
   document.getElementById('routeSection').style.display = 'none';
   document.getElementById('modeBadge').innerHTML = '';
   document.getElementById('btnClear').disabled = true;
   document.getElementById('btnExport').disabled = true;
+  document.getElementById('btnSelRoute').disabled = true;
 }
 
 function exportRoute() {
