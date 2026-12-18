@@ -19,7 +19,7 @@
   .container { display: flex; height: calc(100vh - 70px); }
   
   .sidebar {
-    width: 340px; background: white; padding: 20px; overflow-y: auto;
+    width: 350px; background: white; padding: 20px; overflow-y: auto;
     box-shadow: 2px 0 8px rgba(0,0,0,0.08); z-index: 1000;
   }
   .map-area { flex: 1; position: relative; }
@@ -52,7 +52,6 @@
   .btn-secondary:hover { box-shadow: 0 4px 12px rgba(93,109,126,0.3); }
   .btn-warning { background: linear-gradient(135deg, #e67e22 0%, #f39c12 100%); }
   .btn-warning:hover { box-shadow: 0 4px 12px rgba(230,126,34,0.3); }
-  .btn-danger { background: linear-gradient(135deg, #c0392b 0%, #e74c3c 100%); }
   
   .btn-row { display: flex; gap: 8px; }
   .btn-row button { flex: 1; }
@@ -112,7 +111,10 @@
   .warning {
     background: #fef9e7; border-left: 4px solid #f39c12; padding: 10px 12px;
     border-radius: 0 8px 8px 0; margin-top: 10px; font-size: 0.8rem; color: #7e5109;
+    display: none;
   }
+  .warning.active { display: block; }
+  .warning.error { background: #fdedec; border-color: #c0392b; color: #78281f; }
   
   .clean-item {
     display: flex; justify-content: space-between; align-items: center;
@@ -131,6 +133,14 @@
     display: none;
   }
   .selection-bar.active { display: block; }
+  
+  .zone-item {
+    padding: 8px 10px; background: #f8f9f9; border-radius: 6px; margin-bottom: 6px;
+    cursor: pointer; font-size: 0.85rem; display: flex; justify-content: space-between;
+    align-items: center; transition: all 0.15s; border: 1px solid transparent;
+  }
+  .zone-item:hover { background: #e8f6ef; border-color: #27ae60; }
+  .zone-item.active { background: #e8f6ef; border-color: #27ae60; }
 </style>
 </head>
 <body>
@@ -159,12 +169,17 @@
     </div>
 
     <div class="section">
-      <div class="section-title">🗺️ Zonas Verdes</div>
+      <div class="section-title">🗺️ Zonas Verdes <span style="font-weight:400; text-transform:none;">(clic para filtrar)</span></div>
       <div id="zoneList"></div>
     </div>
 
     <div class="section">
       <div class="section-title">🚗 Optimización de Ruta (Coche)</div>
+      <select id="selRouteBase">
+        <option value="filtered">📋 Papeleras filtradas (<span id="countFiltered">0</span>)</option>
+        <option value="selected">✅ Papeleras seleccionadas (<span id="countSelected">0</span>)</option>
+      </select>
+      <div style="height:10px"></div>
       <div class="toggle-group">
         <button id="btnNN" class="active" onclick="setAlgorithm('nn')">Vecino más cercano</button>
         <button id="btn2opt" onclick="setAlgorithm('2opt')">2-Opt</button>
@@ -176,6 +191,7 @@
         <button class="btn btn-secondary" id="btnExport" onclick="exportRoute()" disabled>⬇ GPX</button>
       </div>
       <div id="modeBadge"></div>
+      <div class="warning" id="routeWarning"></div>
     </div>
 
     <div class="stats" id="stats" style="display:none">
@@ -236,7 +252,7 @@ const GEOJSON_DATA = {"type":"FeatureCollection","name":"papeleras_fuencarral","
 const ZONES = [
   {
     "nombre": "Parque La Vaguada",
-    "descripcion": "Parque lineal a lo largo del Paseo de la Vaguada, barrio El Pilar",
+    "descripcion": "Parque lineal a lo largo del Paseo de la Vaguada, barrio El Pilar (164 papeleras)",
     "coordinates": [
       [
         40.4835,
@@ -285,54 +301,54 @@ const ZONES = [
     ]
   },
   {
-    "nombre": "Parque de la Vaguada (Norte)",
-    "descripcion": "Extensión norte del Parque La Vaguada",
+    "nombre": "Zona Verde Valverde",
+    "descripcion": "Área verde del barrio de Valverde (520 papeleras)",
     "coordinates": [
       [
-        40.485,
-        -3.708
+        40.505,
+        -3.69
       ],
       [
-        40.485,
-        -3.705
+        40.505,
+        -3.67
       ],
       [
-        40.4835,
-        -3.7045
+        40.49,
+        -3.67
       ],
       [
-        40.4835,
-        -3.7075
+        40.49,
+        -3.69
       ],
       [
-        40.485,
-        -3.708
+        40.505,
+        -3.69
       ]
     ]
   },
   {
-    "nombre": "Parque Linear de Valverde",
-    "descripcion": "Zona verde en el barrio de Valverde",
+    "nombre": "Parque El Pardo",
+    "descripcion": "Zona verde en el casco histórico de El Pardo (159 papeleras)",
     "coordinates": [
       [
-        40.52,
-        -3.74
+        40.53,
+        -3.78
       ],
       [
-        40.52,
-        -3.73
+        40.53,
+        -3.765
       ],
       [
-        40.51,
-        -3.73
+        40.515,
+        -3.765
       ],
       [
-        40.51,
-        -3.74
+        40.515,
+        -3.78
       ],
       [
-        40.52,
-        -3.74
+        40.53,
+        -3.78
       ]
     ]
   }
@@ -358,6 +374,7 @@ let binMarkers = {};
 let binIndex = {};
 let selectedBins = new Set();
 let cleaningRecords = {};
+let currentZoneFilter = '';
 
 const MADRID_CENTER = [40.4780, -3.7080];
 
@@ -394,7 +411,6 @@ function init() {
   loadData();
   setupFilters();
   
-  // Default date = today
   document.getElementById('cleanDate').valueAsDate = new Date();
 }
 
@@ -452,7 +468,7 @@ function drawZones() {
   zoneLayer.clearLayers();
   ZONES.forEach(zone => {
     const polygon = L.polygon(zone.coordinates, {
-      color: '#27ae60', weight: 2, fillColor: '#27ae60', fillOpacity: 0.15
+      color: '#27ae60', weight: 2, fillColor: '#27ae60', fillOpacity: 0.12
     }).addTo(zoneLayer);
     polygon.bindPopup(`<b>${zone.nombre}</b><br>${zone.descripcion || ''}`);
   });
@@ -461,55 +477,72 @@ function drawZones() {
 function setupFilters() {
   document.getElementById('selDistrito').addEventListener('change', onDistritoChange);
   document.getElementById('selBarrio').addEventListener('change', onBarrioChange);
-  document.getElementById('selZona').addEventListener('change', applyFilters);
+  document.getElementById('selZona').addEventListener('change', () => {
+    currentZoneFilter = document.getElementById('selZona').value;
+    applyFilters();
+  });
+}
+
+function populateZoneOptions(bins) {
+  const selZ = document.getElementById('selZona');
+  const current = selZ.value;
+  selZ.innerHTML = '<option value="">Todas las zonas verdes</option>';
+  
+  ZONES.forEach(zone => {
+    const count = bins.filter(bin => pointInPolygon(bin.lat, bin.lon, zone.coordinates)).length;
+    if (count > 0) {
+      const opt = document.createElement('option');
+      opt.value = zone.nombre;
+      opt.textContent = `${zone.nombre} (${count} papeleras)`;
+      selZ.appendChild(opt);
+    }
+  });
+  
+  selZ.disabled = selZ.options.length <= 1;
+  
+  // Restore selection if still valid
+  if (current && [...selZ.options].some(o => o.value === current)) {
+    selZ.value = current;
+  } else {
+    currentZoneFilter = '';
+  }
 }
 
 function onDistritoChange() {
   const d = document.getElementById('selDistrito').value;
   const selB = document.getElementById('selBarrio');
-  const selZ = document.getElementById('selZona');
   
   selB.innerHTML = '<option value="">Todos los barrios</option>';
-  selZ.innerHTML = '<option value="">Todas las zonas verdes</option>';
-  selZ.disabled = true;
   
+  let baseBins = allBins;
   if (d) {
-    const barrios = [...new Set(allBins.filter(b => b.distrito === d).map(b => b.barrio))].sort();
+    baseBins = allBins.filter(b => b.distrito === d);
+    const barrios = [...new Set(baseBins.map(b => b.barrio))].sort();
     barrios.forEach(b => {
       const opt = document.createElement('option');
       opt.value = b;
-      opt.textContent = `${b} (${allBins.filter(x => x.distrito === d && x.barrio === b).length})`;
+      opt.textContent = `${b} (${baseBins.filter(x => x.barrio === b).length})`;
       selB.appendChild(opt);
     });
     selB.disabled = false;
   } else {
     selB.disabled = true;
   }
+  
+  // Populate zones based on distrito (or all) bins
+  populateZoneOptions(baseBins);
   applyFilters();
 }
 
 function onBarrioChange() {
   const d = document.getElementById('selDistrito').value;
   const b = document.getElementById('selBarrio').value;
-  const selZ = document.getElementById('selZona');
   
-  selZ.innerHTML = '<option value="">Todas las zonas verdes</option>';
+  let baseBins = allBins;
+  if (d) baseBins = baseBins.filter(x => x.distrito === d);
+  if (b) baseBins = baseBins.filter(x => x.barrio === b);
   
-  if (d && b) {
-    const barrioBins = allBins.filter(x => x.distrito === d && x.barrio === b);
-    ZONES.forEach(zone => {
-      const count = barrioBins.filter(bin => pointInPolygon(bin.lat, bin.lon, zone.coordinates)).length;
-      if (count > 0) {
-        const opt = document.createElement('option');
-        opt.value = zone.nombre;
-        opt.textContent = `${zone.nombre} (${count} papeleras)`;
-        selZ.appendChild(opt);
-      }
-    });
-    selZ.disabled = selZ.options.length <= 1;
-  } else {
-    selZ.disabled = true;
-  }
+  populateZoneOptions(baseBins);
   applyFilters();
 }
 
@@ -525,10 +558,25 @@ function pointInPolygon(lat, lon, coords) {
   return inside;
 }
 
+function applyZoneFilter(nombre) {
+  currentZoneFilter = nombre;
+  const selZ = document.getElementById('selZona');
+  // Ensure option exists
+  if (nombre && ![...selZ.options].some(o => o.value === nombre)) {
+    const opt = document.createElement('option');
+    opt.value = nombre;
+    opt.textContent = nombre;
+    selZ.appendChild(opt);
+    selZ.disabled = false;
+  }
+  selZ.value = nombre;
+  applyFilters();
+}
+
 function applyFilters() {
   const d = document.getElementById('selDistrito').value;
   const b = document.getElementById('selBarrio').value;
-  const z = document.getElementById('selZona').value;
+  const z = currentZoneFilter;
   
   filteredBins = allBins.filter(bin => {
     if (d && bin.distrito !== d) return false;
@@ -543,11 +591,43 @@ function applyFilters() {
   renderMarkers();
   updateBreadcrumb();
   updateZoneList();
+  updateRouteBaseCounts();
   clearRoute();
   updateCleaningList();
   
-  document.getElementById('btnOptimize').disabled = filteredBins.length < 2;
-  document.getElementById('btnSelRoute').disabled = currentRoute.length === 0;
+  updateOptimizeButton();
+}
+
+function updateOptimizeButton() {
+  const base = document.getElementById('selRouteBase').value;
+  const count = base === 'selected' ? selectedBins.size : filteredBins.length;
+  document.getElementById('btnOptimize').disabled = count < 2;
+}
+
+function updateRouteBaseCounts() {
+  document.getElementById('countFiltered').textContent = filteredBins.length;
+  document.getElementById('countSelected').textContent = selectedBins.size;
+  updateOptimizeButton();
+}
+
+function renderMarkers() {
+  markersLayer.clearLayers();
+  binMarkers = {};
+  
+  const bounds = [];
+  filteredBins.forEach(bin => {
+    const style = markerStyle(bin);
+    const marker = L.circleMarker([bin.lat, bin.lon], style);
+    marker.bindPopup(markerPopupContent(bin));
+    marker.on('click', () => toggleBinSelection(bin.id));
+    markersLayer.addLayer(marker);
+    binMarkers[bin.id] = marker;
+    bounds.push([bin.lat, bin.lon]);
+  });
+  
+  if (bounds.length > 0) {
+    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
+  }
 }
 
 function markerStyle(bin) {
@@ -581,26 +661,6 @@ function markerPopupContent(bin) {
   `;
 }
 
-function renderMarkers() {
-  markersLayer.clearLayers();
-  binMarkers = {};
-  
-  const bounds = [];
-  filteredBins.forEach(bin => {
-    const style = markerStyle(bin);
-    const marker = L.circleMarker([bin.lat, bin.lon], style);
-    marker.bindPopup(markerPopupContent(bin));
-    marker.on('click', () => toggleBinSelection(bin.id));
-    markersLayer.addLayer(marker);
-    binMarkers[bin.id] = marker;
-    bounds.push([bin.lat, bin.lon]);
-  });
-  
-  if (bounds.length > 0) {
-    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 16 });
-  }
-}
-
 function refreshMarker(binId) {
   const bin = binIndex[binId];
   const marker = binMarkers[binId];
@@ -617,6 +677,7 @@ function toggleBinSelection(binId) {
   }
   refreshMarker(binId);
   updateSelectionBar();
+  updateRouteBaseCounts();
 }
 
 function updateSelectionBar() {
@@ -629,6 +690,7 @@ function clearSelection() {
   selectedBins.forEach(id => refreshMarker(id));
   selectedBins.clear();
   updateSelectionBar();
+  updateRouteBaseCounts();
 }
 
 function selectRouteBins() {
@@ -636,6 +698,7 @@ function selectRouteBins() {
   currentRoute.forEach(bin => selectedBins.add(bin.id));
   currentRoute.forEach(bin => refreshMarker(bin.id));
   updateSelectionBar();
+  updateRouteBaseCounts();
 }
 
 function registerCleaning() {
@@ -654,9 +717,10 @@ function registerCleaning() {
   updateCleaningList();
   
   const count = selectedBins.size;
-  selectedBins.forEach(id => refreshMarker(id));
   selectedBins.clear();
   updateSelectionBar();
+  updateRouteBaseCounts();
+  filteredBins.forEach(bin => refreshMarker(bin.id));
   alert(`✅ Limpieza registrada en ${count} papelera(s) con fecha ${fecha}`);
 }
 
@@ -735,7 +799,7 @@ function handleImportFile(event) {
         cleaningRecords[binId].sort((a, b) => a.timestamp - b.timestamp);
       });
       saveCleaningRecords();
-      Object.keys(binMarkers).forEach(refreshMarker);
+      filteredBins.forEach(bin => refreshMarker(bin.id));
       updateCleaningList();
       alert(`✅ Importados ${count} registros de limpieza`);
     } catch (err) {
@@ -764,12 +828,27 @@ function routeDistanceHaversine(route) {
 }
 
 // ====== OSRM ======
-async function osrmFetch(url) {
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error(`OSRM HTTP ${resp.status}`);
-  const data = await resp.json();
-  if (data.code !== 'Ok') throw new Error(`OSRM: ${data.code} ${data.message || ''}`);
-  return data;
+async function osrmFetch(url, timeoutMs = 15000) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, { signal: controller.signal });
+    clearTimeout(timeout);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const data = await resp.json();
+    if (data.code !== 'Ok') throw new Error(data.message || data.code);
+    return data;
+  } catch (e) {
+    clearTimeout(timeout);
+    throw e;
+  }
+}
+
+async function testOSRM() {
+  // Quick test: route between two points in La Vaguada
+  const url = `${OSRM_BASE}/route/v1/driving/-3.7095,40.4800;-3.7080,40.4810?overview=false`;
+  const data = await osrmFetch(url, 8000);
+  return data.code === 'Ok';
 }
 
 async function getDistanceMatrixOSRM(bins, onProgress) {
@@ -785,6 +864,7 @@ async function getDistanceMatrixOSRM(bins, onProgress) {
     }
   }
   
+  let successCount = 0;
   let done = 0;
   for (const { i, j } of tasks) {
     const srcIdx = [];
@@ -808,6 +888,7 @@ async function getDistanceMatrixOSRM(bins, onProgress) {
           }
         });
       });
+      successCount++;
     } catch (e) {
       console.warn('OSRM table chunk failed:', e.message);
     }
@@ -816,6 +897,12 @@ async function getDistanceMatrixOSRM(bins, onProgress) {
     if (onProgress) onProgress(done, tasks.length);
   }
   
+  // If all chunks failed, throw to trigger fallback
+  if (successCount === 0 && tasks.length > 0) {
+    throw new Error('OSRM no disponible: ninguna petición de matriz tuvo éxito');
+  }
+  
+  // Fill remaining Infinity with haversine fallback
   for (let a = 0; a < n; a++) {
     for (let b = 0; b < n; b++) {
       if (matrix[a][b] === Infinity && a !== b) {
@@ -946,8 +1033,33 @@ function setAlgorithm(algo) {
   document.getElementById('btn2opt').classList.toggle('active', algo === '2opt');
 }
 
+function showRouteWarning(msg, isError = false) {
+  const w = document.getElementById('routeWarning');
+  w.textContent = msg;
+  w.classList.add('active');
+  w.classList.toggle('error', isError);
+}
+
+function hideRouteWarning() {
+  document.getElementById('routeWarning').classList.remove('active');
+}
+
 async function optimizeRoute() {
-  if (filteredBins.length < 2) return;
+  const base = document.getElementById('selRouteBase').value;
+  let bins;
+  if (base === 'selected') {
+    bins = allBins.filter(b => selectedBins.has(b.id));
+  } else {
+    bins = filteredBins;
+  }
+  
+  if (bins.length < 2) {
+    showRouteWarning('Selecciona al menos 2 papeleras para optimizar la ruta.', true);
+    return;
+  }
+  
+  hideRouteWarning();
+  clearRoute();
   
   const loading = document.getElementById('loading');
   const loadingText = document.getElementById('loadingText');
@@ -955,10 +1067,23 @@ async function optimizeRoute() {
   loading.style.display = 'block';
   
   try {
-    loadingText.textContent = 'Calculando matriz de distancias por carretera...';
-    loadingSub.textContent = `${filteredBins.length} papeleras · consultando OSRM`;
+    // Test OSRM connectivity first
+    loadingText.textContent = 'Comprobando conexión con OSRM...';
+    let osrmAvailable = false;
+    try {
+      osrmAvailable = await testOSRM();
+    } catch (e) {
+      osrmAvailable = false;
+    }
     
-    const matrix = await getDistanceMatrixOSRM(filteredBins, (done, total) => {
+    if (!osrmAvailable) {
+      throw new Error('OSRM no accesible desde el navegador');
+    }
+    
+    loadingText.textContent = 'Calculando matriz de distancias por carretera...';
+    loadingSub.textContent = `${bins.length} papeleras · consultando OSRM`;
+    
+    const matrix = await getDistanceMatrixOSRM(bins, (done, total) => {
       loadingSub.textContent = `Matriz: ${done}/${total} bloques`;
     });
     
@@ -976,12 +1101,16 @@ async function optimizeRoute() {
       routeIdx = twoOptMatrix(routeIdx, matrix);
     }
     
-    currentRoute = routeIdx.map(i => filteredBins[i]);
+    currentRoute = routeIdx.map(i => bins[i]);
     
     loadingText.textContent = 'Generando geometría de la ruta...';
     const { geometries, totalDistance, totalDuration } = await getRouteGeometryOSRM(currentRoute);
-    currentGeometry = geometries;
     
+    if (geometries.length === 0) {
+      throw new Error('OSRM no pudo generar la geometría de la ruta');
+    }
+    
+    currentGeometry = geometries;
     drawRouteOSRM(geometries);
     updateRoutePanelOSRM(totalDistance, totalDuration);
     document.getElementById('btnSelRoute').disabled = false;
@@ -989,7 +1118,8 @@ async function optimizeRoute() {
   } catch (e) {
     console.warn('OSRM failed, falling back to haversine:', e.message);
     
-    let route = nearestNeighborHaversine(filteredBins);
+    // Haversine fallback
+    let route = nearestNeighborHaversine(bins);
     if (currentAlgorithm === '2opt') {
       route = twoOptHaversine(route);
     }
@@ -999,6 +1129,7 @@ async function optimizeRoute() {
     const dist = routeDistanceHaversine(route);
     drawRouteHaversine(route);
     updateRoutePanelHaversine(dist);
+    showRouteWarning(`⚠️ OSRM no disponible (${e.message}). Mostrando ruta en línea recta — las distancias no son reales de carretera.`, true);
     document.getElementById('btnSelRoute').disabled = false;
   } finally {
     loading.style.display = 'none';
@@ -1065,7 +1196,7 @@ function updateRoutePanelHaversine(distance) {
   document.getElementById('statDist').textContent = distance > 1000 ? `${(distance/1000).toFixed(2)} km` : `${Math.round(distance)} m`;
   document.getElementById('statTime').textContent = `${Math.round(distance / 80 * 60 + currentRoute.length * 2)} min (est.)`;
   
-  document.getElementById('modeBadge').innerHTML = `<span class="mode-badge mode-haversine">📏 Línea recta (OSRM no disponible)</span>`;
+  document.getElementById('modeBadge').innerHTML = `<span class="mode-badge mode-haversine">📏 Línea recta (sin carretera real)</span>`;
   renderRouteList();
 }
 
@@ -1090,6 +1221,7 @@ function clearRoute() {
   document.getElementById('btnClear').disabled = true;
   document.getElementById('btnExport').disabled = true;
   document.getElementById('btnSelRoute').disabled = true;
+  hideRouteWarning();
 }
 
 function exportRoute() {
@@ -1124,8 +1256,40 @@ function exportRoute() {
   URL.revokeObjectURL(url);
 }
 
+// ====== ZONE LIST ======
+function updateZoneList() {
+  const container = document.getElementById('zoneList');
+  container.innerHTML = '';
+  
+  const d = document.getElementById('selDistrito').value;
+  const b = document.getElementById('selBarrio').value;
+  let baseBins = allBins;
+  if (d) baseBins = baseBins.filter(x => x.distrito === d);
+  if (b) baseBins = baseBins.filter(x => x.barrio === b);
+  
+  ZONES.forEach(zone => {
+    const count = baseBins.filter(bin => pointInPolygon(bin.lat, bin.lon, zone.coordinates)).length;
+    const div = document.createElement('div');
+    div.className = 'zone-item' + (currentZoneFilter === zone.nombre ? ' active' : '');
+    div.innerHTML = `<span>🌳 ${zone.nombre}</span><span style="font-weight:600; color:#27ae60;">${count}</span>`;
+    div.onclick = () => {
+      if (currentZoneFilter === zone.nombre) {
+        applyZoneFilter('');
+      } else {
+        applyZoneFilter(zone.nombre);
+      }
+    };
+    container.appendChild(div);
+  });
+}
+
 // ====== START ======
 init();
+
+// Update counts when route base changes
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('selRouteBase').addEventListener('change', updateOptimizeButton);
+});
 </script>
 </body>
 </html>
