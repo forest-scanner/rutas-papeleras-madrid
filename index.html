@@ -297,9 +297,27 @@ const MADRID_CENTER = [40.4780, -3.7080];
 // ====== INIT ======
 function init() {
   map = L.map('map').setView(MADRID_CENTER, 14);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  
+  const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '© OpenStreetMap contributors'
-  }).addTo(map);
+  });
+  const esriStreet = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Esri, DeLorme, NAVTEQ'
+  });
+  const esriTopo = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Esri, DeLorme, NAVTEQ, USGS'
+  });
+  const esriImagery = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Esri, Maxar, Earthstar Geographics'
+  });
+  
+  esriStreet.addTo(map);
+  L.control.layers({
+    '🗺️ Esri Street': esriStreet,
+    '🏔️ Esri Topo': esriTopo,
+    '🛰️ Esri Satélite': esriImagery,
+    '🗾 OpenStreetMap': osm
+  }, null, { position: 'topright' }).addTo(map);
 
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
